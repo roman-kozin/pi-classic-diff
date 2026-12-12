@@ -2,7 +2,7 @@
 
 Classic, single-column unified patches for Pi's built-in `edit` tool. Additions and removals use the active theme's green and red foreground colors on the terminal's normal background. `write` uses Pi's own renderer.
 
-![Pi terminal capture showing a unified edit patch](docs/preview.png)
+![Pi terminal capture showing a rounded diff frame below the edit path](docs/preview.png)
 
 ## Try it locally
 
@@ -16,8 +16,9 @@ This loads the package for one invocation without saving it to Pi settings. The 
 
 ## What the preview shows
 
-- Successful live edits use Pi's actual unified patch, including calls with multiple replacements. Pi's Markdown component supplies the fenced frame. Pi 1.10.0 has no per-block Copy button in this component; use terminal selection instead.
-- The collapsed preview shows at most 200 patch lines. Use Pi's tool-expansion shortcut (default `Ctrl+O`) to see up to 1,000. Lines may wrap at narrow widths. Both views have a 32 Ki-character preview budget; patches larger than 256 KiB are omitted. Limits are shown explicitly. This is a display preview, not a byte-for-byte patch for `git apply`; control characters are escaped or removed and tabs are displayed as spaces.
+- Successful live edits use Pi's actual unified patch, including multi-edits. The path stays above a rounded `diff` frame with workspace-relative `--- a/` and `+++ b/` headers. The frame, file headers and hunk metadata are dim; unchanged lines use the normal text color. The edit preview adds no styling with `NO_COLOR` or when output isn't a TTY.
+- The collapsed preview shows at most 200 patch lines. Use Pi's tool-expansion shortcut (default `Ctrl+O`) to see up to 1,000. Long lines wrap within the frame without splitting graphemes. Below 10 columns, widen the terminal to see the frame. Both views have a 32 Ki-character preview budget; patches over 256 KiB are omitted. This is a display preview, not a byte-for-byte patch for `git apply`: control characters are escaped or removed and tabs are displayed as spaces.
+- There is no Copy button. Pi 1.10.0's Markdown component prints literal fences and has no code-block Copy action; the tool renderer can't reliably tell whether the current terminal mode routes mouse clicks. The extension never writes to the clipboard. Use terminal selection to copy visible text.
 - The extension never reads file contents. Only after a successful `edit`, it checks path metadata for a regular file inside the workspace. Symlinked paths, paths outside the workspace, unrecognized path aliases, unavailable metadata, and patches containing NUL are not previewed. This does not classify bytes outside the patch or act as a filesystem sandbox. Restored edits are not rechecked or rendered as patches by this extension. Tool errors still show a message.
 
 ## Write comparison status

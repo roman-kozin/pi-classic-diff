@@ -1,6 +1,7 @@
 import { isEditToolResult, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
-import { clean, patchPreview, renderPatch } from "./patch.ts";
+import { relative, resolve, sep } from "node:path";
+import { clean, editColorEnabled, patchPreview, renderPatch } from "./patch.ts";
 import { isLocalFile } from "./workspace.ts";
 
 function label(value: unknown): string {
@@ -29,21 +30,22 @@ export default function (pi: ExtensionAPI) {
       renderShell: "self",
       renderCall(args, theme, context) {
         const path = label(args && typeof args === "object" && "path" in args ? args.path : undefined);
-        return new Text(theme.fg("toolTitle", theme.bold(name))
-          + (path ? ` ${theme.fg("muted", path)}` : ""), context.outputPad, 0);
+        const title = editColorEnabled() ? theme.fg("toolTitle", theme.bold(name)) : name;
+        return new Text(path ? `${title} ${path}` : title, context.outputPad, 0);
       },
       renderResult(result, { expanded, isPartial }, theme, context) {
         if (isPartial) return new Container();
         if (context.isError) {
           const error = result.content.find((item) => item.type === "text");
           const message = label(error?.text.slice(0, 513).split("\n", 1)[0]) || "Tool failed.";
-          return new Text(theme.fg("error", message), context.outputPad, 0);
+          return new Text(editColorEnabled() ? theme.fg("error", message) : message, context.outputPad, 0);
         }
         const details = result.details;
         const path = details && checked.get(details);
         if (typeof path !== "string" || typeof details.patch !== "string") return new Container();
-        return renderPatch(patchPreview(details.patch, path, expanded), theme, context.outputPad,
-          context.keyHint("app.tools.expand", "to expand"));
+        const displayPath = relative(context.cwd, resolve(context.cwd, path)).split(sep).join("/");
+        return renderPatch(patchPreview(details.patch, path, expanded, displayPath), theme, context.outputPad,
+          context.keyText("app.tools.expand"));
       },
     };
   });

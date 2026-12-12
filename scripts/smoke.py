@@ -5,6 +5,7 @@ import errno
 import fcntl
 import os
 import pty
+import re
 import select
 import struct
 import subprocess
@@ -16,7 +17,45 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(pi, raw_output, alternate):
+def assert_frame(output, width, colored):
+    # The fixture patch is ASCII; the only non-ASCII cells are the box glyphs.
+    raw_rows = re.split(rb"\r?\r\n", output)
+    sgr = rb"\x1b\[([0-9;]*)m"
+    lines = []
+    for row in raw_rows:
+        text = re.sub(rb"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\]8;;\x07", b"", row)
+        text = text.decode("utf8", errors="replace").strip()
+        lines.append((row, text))
+    start = next(i for i, (_, text) in enumerate(lines) if text.startswith("╭─ diff "))
+    end = next(i for i, (_, text) in enumerate(lines[start:], start) if text.startswith("╰─"))
+    frame = lines[start : end + 1]
+    size = len(frame[0][1])
+    assert size <= width and all(len(text) == size for _, text in frame)
+    assert frame[0][1].endswith("╮") and frame[-1][1].endswith("╯")
+    assert all(text.startswith("│ ") and text.endswith(" │") for _, text in frame[1:-1])
+    assert all("```" not in text and "[Copy]" not in text for _, text in frame)
+    assert any("edit" in text and "notes.txt" in text for _, text in lines[:start])
+
+    def foreground(label):
+        row = next(row for row, text in frame if label in text)
+        styles = re.findall(sgr, row.split(label.encode(), 1)[0])
+        return [s for s in styles if s not in (b"", b"0", b"39", b"22;39")]
+
+    add = foreground("+Build a kite")
+    remove = foreground("-Build a rocket")
+    metadata = foreground("--- a/notes.txt")
+    context = foreground("Check the weather")
+    if colored:
+        assert len({tuple(add), tuple(remove), tuple(metadata), tuple(context)}) == 4
+        assert add[-1] in (b"32", b"92", b"38;5;2", b"38;5;10")
+        assert remove[-1] in (b"31", b"91", b"38;5;1", b"38;5;9")
+    else:
+        assert not any((add, remove, metadata, context))
+    for row, _ in frame:
+        assert not any(re.search(rb"(^|;)48;", style) for style in re.findall(sgr, row))
+
+
+def run(pi, raw_output, alternate, width=100, no_color=False):
     with tempfile.TemporaryDirectory(prefix="pi-classic-diff-") as temp:
         base = Path(temp).resolve()
         cwd = base / "workspace"
@@ -33,15 +72,17 @@ def run(pi, raw_output, alternate):
         (cwd / "alias-target.txt").write_text("HIDDEN_ALIAS_OLD\n")
         (cwd / "alias.txt").symlink_to("alias-target.txt")
         (base / "outside.txt").write_text("HIDDEN_OUTSIDE_OLD\n")
-        env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "PI_OFFLINE": "1"}
+        env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "PI_OFFLINE": "1", "PI_TRUE_COLOR": "0"}
         for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "PI_CODING_AGENT_DIR", "TMPDIR"):
             folder = base / name.lower()
             folder.mkdir()
             env[name] = str(folder)
         if alternate:
             env["SMOKE_ALTERNATE_WRITE"] = "1"
+        if no_color:
+            env["NO_COLOR"] = "1"
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 100, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 45, width, 0, 0))
         command = [pi, "--offline", "--no-session", "--no-approve", "--tui-mode", "regular",
                    "--provider", "diff-smoke", "--model", "local", "--tools", "edit,write,read",
                    "-e", str(ROOT), "-e", str(ROOT / "scripts/smoke-fixture.ts"), "Update the sample files."]
@@ -62,10 +103,11 @@ def run(pi, raw_output, alternate):
                     break
             if raw_output:
                 raw_output.write_bytes(output)
-            for text in (b"--- notes.txt", b"+++ notes.txt", b"@@ -1,4 +1,4 @@", b"-Build a rocket", b"+Build a kite",
+            for text in (b"--- a/notes.txt", b"+++ b/notes.txt", b"@@ -1,4 +1,4 @@", b"-Build a rocket", b"+Build a kite",
                          b"-Schedule: Monday", b"+Schedule: Friday", b"Final redacted read",
                          b"edit denied by smoke gate", b"write denied by smoke gate", b"Could not edit file", b"Smoke complete."):
                 assert text in output, f"TUI did not show {text!r}:\n{output[-10000:].decode(errors='replace')}"
+            assert_frame(output, width, colored=not no_color)
             for text in (b"HIDDEN_", b"BLOCKED_EDIT_CONTENT", b"Intermediate read", b"last seen", b"Extension load error"):
                 assert text not in output, f"TUI should not show {text!r}"
             assert (cwd / "notes.txt").read_text() == notes.replace("rocket", "kite").replace("Monday", "Friday")
@@ -86,7 +128,7 @@ def run(pi, raw_output, alternate):
                 assert (cwd / "overwritten.txt").read_text() == "Second native write text\n"
                 assert (cwd / "subdir/new.txt").read_text() == "New native write text\n"
             backend = "alternate" if alternate else "native"
-            print(f"Pi TUI smoke passed ({backend} write, multi-edit, denial, final redaction).")
+            print(f"Pi TUI smoke passed ({width} columns, NO_COLOR={no_color}, {backend} write, multi-edit, denial, final redaction).")
         finally:
             proc.terminate()
             try:
@@ -103,4 +145,4 @@ if __name__ == "__main__":
     parser.add_argument("--raw-output", type=Path)
     args = parser.parse_args()
     run(args.pi.resolve(), args.raw_output, False)
-    run(args.pi.resolve(), None, True)
+    run(args.pi.resolve(), None, True, width=54, no_color=True)

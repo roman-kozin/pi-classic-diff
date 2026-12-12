@@ -24,7 +24,7 @@ export default function (pi: ExtensionAPI) {
   faux.setResponses([
     fauxAssistantMessage([
       fauxToolCall("edit", { path: "notes.txt", edits: [
-        { oldText: "Build a rocket", newText: "Build a kite" },
+        { oldText: "Build a rocket\nCheck the weather", newText: "Build a kite\nCheck the weather" },
         { oldText: "Schedule: Monday", newText: "Schedule: Friday" },
       ] }),
       edit("blocked-edit.txt", "BLOCKED_EDIT_CONTENT", "not authorized"),
