@@ -1,0 +1,100 @@
+---
+name: Publish to npm
+'on':
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: >-
+      github.repository == 'roman-kozin/pi-classic-diff' &&
+      github.actor == 'roman-kozin' &&
+      github.triggering_actor == 'roman-kozin' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'))
+    uses: ./.github/workflows/ci.yml
+  pack:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify release or dry-run ref
+        shell: bash
+        run: |
+          commit=$(git rev-parse "$GITHUB_SHA^{commit}")
+          test "$(git rev-parse HEAD)" = "$commit"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          version=$(node -p 'require("./package.json").version')
+          [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            test "$GITHUB_REF" = "refs/tags/v$version"
+          else
+            test "$GITHUB_EVENT_NAME:$GITHUB_REF" = \
+              workflow_dispatch:refs/heads/main
+          fi
+      - name: Pack and verify one tarball
+        id: pack
+        shell: bash
+        run: |
+          test "$(npm --version)" = '11.21.3'
+          out="$RUNNER_TEMP/package"
+          mkdir "$out"
+          npm pack --ignore-scripts --pack-destination "$out"
+          version=$(node -p 'require("./package.json").version')
+          mv "$out/pi-classic-diff-$version.tgz" "$out/package.tgz"
+          node scripts/verify-package.mjs "$out/package.tgz"
+          sha256=$(sha256sum "$out/package.tgz")
+          echo "sha256=${sha256%% *}" >> "$GITHUB_OUTPUT"
+      # actions/upload-artifact v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/package/package.tgz
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.repository == 'roman-kozin/pi-classic-diff' &&
+      github.actor == 'roman-kozin' &&
+      github.triggering_actor == 'roman-kozin'
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        with:
+          node-version: '24.24.0'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # actions/download-artifact v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: npm-tarball
+      - name: Verify checksum and publish the checked tarball
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          test "$(npm --version)" = '11.21.3'
+          [[ $EXPECTED_SHA256 =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  package.tgz\n' "$EXPECTED_SHA256" | sha256sum --check
+          npm publish ./package.tgz \
+            --ignore-scripts --provenance --access public

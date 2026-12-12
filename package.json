@@ -1,0 +1,48 @@
+{
+  "name": "pi-classic-diff",
+  "version": "0.1.0",
+  "description": "Classic unified edit diffs for Pi's terminal UI",
+  "type": "module",
+  "license": "MIT",
+  "author": "roman-kozin",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/roman-kozin/pi-classic-diff.git"
+  },
+  "keywords": [
+    "pi-package",
+    "diff"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    "src/",
+    "docs/preview.png",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings src test && tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "smoke": "python3 scripts/smoke.py"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "@types/node": "22.20.8",
+    "oxlint": "1.97.0",
+    "typescript": "5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
