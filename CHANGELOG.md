@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2]
+
+- Shorten the README to the essential install and usage instructions; align the npm description with its introduction.
+
 ## [0.1.1]
 
 - Document npm and Git installation, usage, theme colors, and release guidance.

@@ -1,7 +1,7 @@
 {
   "name": "pi-classic-diff",
-  "version": "0.1.1",
-  "description": "Single-column unified diffs for Pi's built-in edit tool in the terminal.",
+  "version": "0.1.2",
+  "description": "Replaces the default diff view for Pi's built-in edit tool with a single-column unified diff, like git diff or diff -u.",
   "type": "module",
   "license": "MIT",
   "author": "roman-kozin",
