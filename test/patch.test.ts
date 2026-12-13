@@ -89,6 +89,11 @@ test("bounds patch bytes, source lines, and preview size", () => {
 test("renders literal adversarial data, rejects NUL and validates source path", () => {
   assert.deepEqual(patchPreview(headers + hunk + "-foo\0\n+bar\n", path, true), {});
   assert.deepEqual(patchPreview(headers + hunk + "-foo\n+bar\n", "other", false), {});
+  for (const patch of [
+    `--- ${path}\n+++ other.md\n${hunk}+x\n`,
+    headers + "Binary files differ\n",
+    headers + "@@ invalid hunk\n",
+  ]) assert.deepEqual(patchPreview(patch, path, false), {});
   const oddPath = "some\nfile\r.md";
   const patch = `--- ${oddPath}\n+++ ${oddPath}\n${hunk}-\x1b[31mred\x1b[0m\n+foo\x07\u202e\u2028\n`;
   const { lines } = patchPreview(patch, oddPath, false);

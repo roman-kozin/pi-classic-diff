@@ -4,11 +4,10 @@ User-facing usage lives in [README.md](README.md). This file holds what a mainta
 
 ## Architecture
 
-Three modules, no runtime dependencies:
+Two modules, no runtime dependencies:
 
-- `src/index.ts` — the extension entry. Registers one renderer through `pi.registerToolRenderer` and returns `next()` for every tool except `edit`, so other renderer extensions keep their rows. Also records which `edit` results are safe to draw: a `tool_result` handler accepts only non-error, non-child results of the built-in `edit` tool (`sourceInfo.path === "builtin:edit"`) in TUI mode, then stores the path on the result's `details` object in a `WeakMap` keyed by `details` (cleared on `session_shutdown`, so no contents or strong result references are kept). A result whose `details` was never recorded renders as an empty container.
-- `src/patch.ts` — `patchPreview()` validates the patch Pi produced (exact `--- <path>` / `+++ <path>` header, a hunk header starting with `@@ -`, no NUL), strips them, substitutes workspace-relative `a/` `b/` paths, and bounds the preview. `renderPatch()` draws the rounded frame, colors by line role, hard-wraps at grapheme boundaries, and caches rows per width.
-- `src/workspace.ts` — `isLocalFile()` decides whether a path may be previewed without reading it: rejects `@`/`~`/`file:` aliases, exotic spaces, paths outside `cwd`, more than 64 components, a symlinked `cwd`, then `lstat`s each component and requires the last to be a regular file.
+- `src/index.ts` — the extension entry. Registers one renderer through `pi.registerToolRenderer` and returns `next()` for every tool except `edit`, so other renderer extensions keep their rows. A `tool_result` handler accepts only non-error, non-child results of the built-in `edit` tool (`sourceInfo.path === "builtin:edit"`) in TUI mode, then maps the result's `details` object to the raw path in a `WeakMap` (cleared on `session_shutdown`, so no contents or strong result references are kept). An unrecorded successful result renders as an empty container. `cwd` is used only to label paths: workspace-relative in the diff, `outside/<basename>` for lexically external paths, without following symlinks. Ambiguous spellings that Pi may translate differently from `node:path` are not previewed.
+- `src/patch.ts` — `patchPreview()` validates the patch Pi produced (exact `--- <path>` / `+++ <path>` headers, a hunk header starting with `@@ -` if there is a body, no NUL), substitutes sanitized `a/` and `b/` labels for the file headers, and bounds the preview. `renderPatch()` draws the rounded frame, colors by line role, hard-wraps at grapheme boundaries, and caches rows per width.
 
 Limits, all deliberate:
 
@@ -19,7 +18,7 @@ Limits, all deliberate:
 
 ## Safety
 
-The extension never reads file contents, never writes to settings or the clipboard, runs no commands, and makes no network calls. Its only filesystem access is metadata (`lstat`, `realpath`) after a successful edit. Do not add content reads, path widening, shell calls, or clipboard writes; do not override other tools; do not add an optional UI dependency. Both `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` are imported, so both stay in `peerDependencies` with `"*"`, never in `dependencies`. The package has no runtime dependencies.
+The extension does not access the filesystem, write to settings or the clipboard, run commands, or make network calls. Rendering the supplied patch may show context from outside the working directory, including via symlinks; this does not widen filesystem access or edit permissions. Do not add filesystem probes, content reads, permission changes, shell calls, or clipboard writes; do not override other tools; do not add an optional UI dependency. Both `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` are imported, so both stay in `peerDependencies` with `"*"`, never in `dependencies`. The package has no runtime dependencies.
 
 Renderer precedence: Pi calls resolvers in load order and each may call `next()`. A resolver that claims `edit` without calling `next()` hides this package's frame, which is that package's choice. Verified against `pi-open-tui` 0.4.10 (not a dependency, must not become one) in real 100x40 and 54x40 dark-theme PTY sessions: loaded before us it wraps our renderer and, in its compact tool view, draws its own collapsed row (`● Edit(notes.txt)` / `└  +1 −1`), then shows our frame on `ctrl+o`; loaded after us it never sees `edit`. Either way the frame bytes, borders, widths and colors are identical to running alone, in native and compact modes. No compatibility shim is needed, and load order is not ours to control.
 
@@ -36,8 +35,8 @@ npm pack --dry-run --ignore-scripts
 ## Testing
 
 - `test/patch.test.ts` pins the golden frame, reflow at 0–127 columns with CJK, emoji and combining graphemes, `NO_COLOR`/non-TTY behavior, and every budget.
-- `test/workspace.test.ts` pins the path checks.
-- `scripts/smoke.py` drives the real Pi CLI in a pty with a temporary `HOME`/`XDG_*`/`PI_CODING_AGENT_DIR`, an offline faux provider (`scripts/smoke-fixture.ts`), and 54/100-column terminals. It asserts the rendered frame's geometry and foreground-only colors, that no hidden file bytes leak, that blocked edits, symlinks, outside paths, binary patches and truncated reads are handled, and that the file contents on disk match. `--raw-output` saves the terminal bytes.
+- `test/renderer.test.ts` pins result identity and provenance, session cleanup, path checks and display labels.
+- `scripts/smoke.py` drives the real Pi CLI in a pty with a temporary `HOME`/`XDG_*`/`PI_CODING_AGENT_DIR`, an offline faux provider (`scripts/smoke-fixture.ts`), and 54/100-column terminals. It asserts the rendered frame's geometry and foreground-only colors, verifies previews for symlink and outside edits, checks that blocked edits, binary patches and redacted reads do not display hidden file bytes, and checks file contents on disk. `--raw-output` saves the terminal bytes.
 - `scripts/verify-package.mjs` asserts the exact tarball allowlist, that `package.json` inside the tarball matches the repo, and the release invariants (MIT, semver, repository URL, `pi.extensions`, public access, not private). Keep the allowlist narrow: no `AGENTS.md`, no `.pi/`, no tests, no scripts in the tarball.
 - A terminal run of Pi 1.10.0 with `--use-theme dark` at 100x40 and 54x40 is the manual check for color and alignment changes; the pty harness needs a real TTY, so it cannot run in a sandbox that refuses `openpty`.
 - Renderer interop: 100x40 and 54x40, same fixture, with and without `pi-open-tui` (`--extra /path/to/pi-open-tui`), in both extension orders, collapsed (`SMOKE_START_COLLAPSED=1`) and expanded. Only the collapsed row may differ; frame bytes, alignment and colors must not.

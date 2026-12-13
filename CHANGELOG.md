@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3]
+
+- Show unified diffs for successful edits outside the working directory and through symlinks, without filesystem probes or changes to edit permissions.
+
 ## [0.1.2]
 
 - Shorten the README to the essential install and usage instructions; align the npm description with its introduction.

@@ -56,7 +56,7 @@ def assert_frame(output, width, colored):
 
 
 def run(pi, raw_output, alternate, width=100, no_color=False, rows=45, extra=(), theme=None):
-    with tempfile.TemporaryDirectory(prefix="pi-classic-diff-") as temp:
+    with tempfile.TemporaryDirectory(prefix="pi-classic-diff-", dir="/tmp") as temp:
         base = Path(temp).resolve()
         cwd = base / "workspace"
         cwd.mkdir()
@@ -69,10 +69,14 @@ def run(pi, raw_output, alternate, width=100, no_color=False, rows=45, extra=(),
         (cwd / "visible-read.txt").write_text("HIDDEN_READ_BYTES\n")
         (cwd / "truncated.txt").write_bytes(b"HIDDEN_TRUNCATED\n" + b"x" * (256 * 1024))
         (cwd / "invalid-utf8.txt").write_bytes(b"HIDDEN_INVALID_UTF8\xff\n")
-        (cwd / "alias-target.txt").write_text("HIDDEN_ALIAS_OLD\n")
-        (cwd / "alias.txt").symlink_to("alias-target.txt")
-        (base / "outside.txt").write_text("HIDDEN_OUTSIDE_OLD\n")
-        env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "PI_OFFLINE": "1", "PI_TRUE_COLOR": "0"}
+        (base / "alias-target.txt").write_text("SYMLINK_OLD\nSYMLINK_CONTEXT\n")
+        (cwd / "alias.txt").symlink_to("../alias-target.txt")
+        (base / "outside.txt").write_text("PARENT_OLD\nPARENT_CONTEXT\n")
+        absolute = Path(temp) / "private-smoke-parent" / "absolute.txt"
+        absolute.parent.mkdir()
+        absolute.write_text("ABSOLUTE_OLD\nABSOLUTE_CONTEXT\n")
+        env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "PI_OFFLINE": "1", "PI_TRUE_COLOR": "0",
+               "SMOKE_ABSOLUTE_EDIT": str(absolute)}
         for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "PI_CODING_AGENT_DIR", "TMPDIR"):
             folder = base / name.lower()
             folder.mkdir()
@@ -107,17 +111,24 @@ def run(pi, raw_output, alternate, width=100, no_color=False, rows=45, extra=(),
                 raw_output.write_bytes(output)
             for text in (b"--- a/notes.txt", b"+++ b/notes.txt", b"@@ -1,4 +1,4 @@", b"-Build a rocket", b"+Build a kite",
                          b"-Schedule: Monday", b"+Schedule: Friday", b"Final redacted read",
+                         b"--- a/alias.txt", b"+++ b/alias.txt", b"-SYMLINK_OLD", b"+SYMLINK_NEW", b" SYMLINK_CONTEXT",
+                         b"--- a/outside/outside.txt", b"+++ b/outside/outside.txt", b"-PARENT_OLD", b"+PARENT_NEW", b" PARENT_CONTEXT",
+                         b"--- a/outside/absolute.txt", b"+++ b/outside/absolute.txt", b"-ABSOLUTE_OLD", b"+ABSOLUTE_NEW", b" ABSOLUTE_CONTEXT",
                          b"edit denied by smoke gate", b"write denied by smoke gate", b"Could not edit file", b"Smoke complete."):
                 assert text in output, f"TUI did not show {text!r}:\n{output[-10000:].decode(errors='replace')}"
             assert_frame(output, width, colored=not no_color)
-            for text in (b"HIDDEN_", b"BLOCKED_EDIT_CONTENT", b"Intermediate read", b"last seen", b"Extension load error"):
+            for text in (b"HIDDEN_", b"BLOCKED_EDIT_CONTENT", b"Intermediate read", b"last seen", b"Extension load error",
+                         b"--- a/binary.txt", b"--- a/blocked-edit.txt", b"--- a/missing.txt", b"alias-target.txt",
+                         b"private-smoke-parent", str(absolute.parent).encode()):
                 assert text not in output, f"TUI should not show {text!r}"
             assert (cwd / "notes.txt").read_text() == notes.replace("rocket", "kite").replace("Monday", "Friday")
             assert (cwd / "blocked-edit.txt").read_text() == "BLOCKED_EDIT_CONTENT\n"
             assert (cwd / "blocked-write.txt").read_text() == "unchanged\n"
-            assert (cwd / "alias-target.txt").read_text() == "HIDDEN_ALIAS_NEW\n"
+            assert (cwd / "alias.txt").is_symlink()
+            assert (base / "alias-target.txt").read_text() == "SYMLINK_NEW\nSYMLINK_CONTEXT\n"
             assert (cwd / "binary.txt").read_text() == "HIDDEN_BINARY_NEW\0\n"
-            assert (base / "outside.txt").read_text() == "HIDDEN_OUTSIDE_NEW\n"
+            assert (base / "outside.txt").read_text() == "PARENT_NEW\nPARENT_CONTEXT\n"
+            assert absolute.read_text() == "ABSOLUTE_NEW\nABSOLUTE_CONTEXT\n"
             if alternate:
                 assert b"Alternate write renderer" in output
                 assert b"Proposed write text" not in output
@@ -130,7 +141,7 @@ def run(pi, raw_output, alternate, width=100, no_color=False, rows=45, extra=(),
                 assert (cwd / "overwritten.txt").read_text() == "Second native write text\n"
                 assert (cwd / "subdir/new.txt").read_text() == "New native write text\n"
             backend = "alternate" if alternate else "native"
-            print(f"Pi TUI smoke passed ({width} columns, NO_COLOR={no_color}, {backend} write, multi-edit, denial, final redaction).")
+            print(f"Pi TUI smoke passed ({width} columns, NO_COLOR={no_color}, {backend} write, multi-edit, outside and symlink edits, denial, final redaction).")
         finally:
             proc.terminate()
             try:

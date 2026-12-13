@@ -8,6 +8,8 @@ export default function (pi: ExtensionAPI) {
   const edit = (path: string, oldText: string, newText: string) => fauxToolCall("edit", { path, edits: [{ oldText, newText }] });
   const write = (path: string, content: string) => fauxToolCall("write", { path, content });
   const alternate = process.env.SMOKE_ALTERNATE_WRITE === "1";
+  const absolutePath = process.env.SMOKE_ABSOLUTE_EDIT;
+  assert.ok(absolutePath);
   if (alternate) {
     pi.registerTool({
       ...createWriteToolDefinition(process.cwd()),
@@ -36,8 +38,9 @@ export default function (pi: ExtensionAPI) {
       edit("blocked-edit.txt", "BLOCKED_EDIT_CONTENT", "not authorized"),
       write("blocked-write.txt", "BLOCKED_WRITE_CONTENT"),
       edit("missing.txt", "missing", "new"),
-      edit("alias.txt", "HIDDEN_ALIAS_OLD", "HIDDEN_ALIAS_NEW"),
-      edit("../outside.txt", "HIDDEN_OUTSIDE_OLD", "HIDDEN_OUTSIDE_NEW"),
+      edit("alias.txt", "SYMLINK_OLD", "SYMLINK_NEW"),
+      edit("../outside.txt", "PARENT_OLD", "PARENT_NEW"),
+      edit(absolutePath, "ABSOLUTE_OLD", "ABSOLUTE_NEW"),
       edit("binary.txt", "HIDDEN_BINARY_OLD\0", "HIDDEN_BINARY_NEW\0"),
       write("overwritten.txt", "Proposed write text\n"),
       write("subdir/new.txt", "New native write text\n"),

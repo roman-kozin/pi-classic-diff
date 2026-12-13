@@ -14,7 +14,6 @@ assert.deepEqual(files, [
   "package/package.json",
   "package/src/index.ts",
   "package/src/patch.ts",
-  "package/src/workspace.ts",
 ]);
 const manifest = JSON.parse(execFileSync("tar", ["-xOzf", archive, "package/package.json"], { encoding: "utf8" }));
 assert.deepEqual(manifest, JSON.parse(readFileSync("package.json", "utf8")));

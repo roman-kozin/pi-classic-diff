@@ -24,7 +24,7 @@ export function patchPreview(patch: string, path: string, expanded: boolean, dis
   if (!patch.startsWith(header)) return {};
   const body = patch.slice(header.length);
   if (!body) return { notice: "No changes." };
-  if (!body.startsWith("@@ ")) return {};
+  if (!body.startsWith("@@ -")) return {};
 
   const file = clean(displayPath);
   const lines = [`--- a/${file}`, `+++ b/${file}`];
