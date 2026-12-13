@@ -1,3 +1,4 @@
-.pi/
+.pi/*
+!.pi/skills/
 node_modules/
 *.tgz

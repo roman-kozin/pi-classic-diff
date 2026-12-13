@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+- Document npm and Git installation, usage, theme colors, and release guidance.
+- Replace the preview with a full-size, metadata-free screenshot and add a Pi package gallery image.
+- Confirm compatibility with pi-open-tui 0.4.10 at narrow and wide terminal sizes.
+
 ## [0.1.0]
 
 - Display Pi's successful `edit` results as classic unified patches, including multi-edits.

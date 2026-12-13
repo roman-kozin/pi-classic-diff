@@ -1,7 +1,7 @@
 {
   "name": "pi-classic-diff",
-  "version": "0.1.0",
-  "description": "Classic unified edit diffs for Pi's terminal UI",
+  "version": "0.1.1",
+  "description": "Single-column unified diffs for Pi's built-in edit tool in the terminal.",
   "type": "module",
   "license": "MIT",
   "author": "roman-kozin",
@@ -24,7 +24,8 @@
   "pi": {
     "extensions": [
       "./src/index.ts"
-    ]
+    ],
+    "image": "https://raw.githubusercontent.com/roman-kozin/pi-classic-diff/main/docs/preview.png"
   },
   "scripts": {
     "lint": "oxlint --deny-warnings src test && tsc --noEmit",

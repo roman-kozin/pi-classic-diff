@@ -1,44 +1,55 @@
 # pi-classic-diff
 
-Classic, single-column unified patches for Pi's built-in `edit` tool. Additions and removals use the active theme's green and red foreground colors on the terminal's normal background. `write` uses Pi's own renderer.
+Single-column unified diffs for Pi's built-in edit tool in the terminal. Each successful edit shows a dim `diff` frame with green additions and red removals on the terminal's normal background.
 
-![Pi terminal capture showing a rounded diff frame below the edit path](docs/preview.png)
+![Pi terminal screenshot: two edits to test_iterations.py, each showing the edit header above a rounded diff frame with --- a/, +++ b/, hunk headers, green added lines and red removed lines](docs/preview.png)
 
-## Try it locally
+## Install
 
-Requires Pi **1.10.0** (tested) and Node.js **22.19+**. From the package directory:
+Requires Pi **1.10.0** (tested) and Node.js **22.19+**. The extension has no runtime dependencies.
 
-```sh
-pi -e .
-```
-
-This loads the package for one invocation without saving it to Pi settings. The extension adds no runtime dependencies. It replaces only the `edit` renderer: tool execution, permissions, model-facing results, and other tool rows are unchanged.
-
-## What the preview shows
-
-- Successful live edits use Pi's actual unified patch, including multi-edits. The path stays above a rounded `diff` frame with workspace-relative `--- a/` and `+++ b/` headers. The frame, file headers and hunk metadata are dim; unchanged lines use the normal text color. The edit preview adds no styling with `NO_COLOR` or when output isn't a TTY.
-- The collapsed preview shows at most 200 patch lines. Use Pi's tool-expansion shortcut (default `Ctrl+O`) to see up to 1,000. Long lines wrap within the frame without splitting graphemes. Below 10 columns, widen the terminal to see the frame. Both views have a 32 Ki-character preview budget; patches over 256 KiB are omitted. This is a display preview, not a byte-for-byte patch for `git apply`: control characters are escaped or removed and tabs are displayed as spaces.
-- There is no Copy button. Pi 1.10.0's Markdown component prints literal fences and has no code-block Copy action; the tool renderer can't reliably tell whether the current terminal mode routes mouse clicks. The extension never writes to the clipboard. Use terminal selection to copy visible text.
-- The extension never reads file contents. Only after a successful `edit`, it checks path metadata for a regular file inside the workspace. Symlinked paths, paths outside the workspace, unrecognized path aliases, unavailable metadata, and patches containing NUL are not previewed. This does not classify bytes outside the patch or act as a filesystem sandbox. Restored edits are not rechecked or rendered as patches by this extension. Tool errors still show a message.
-
-## Write comparison status
-
-**Not supported.** A final native `write` result confirms a path, not the content that ran. A `tool_call` handler can change the validated content without changing the original args displayed by Pi. A final `read` result can also be rewritten by another extension; it does not attest the executed path or whether its visible text is the complete, unredacted file. This extension therefore leaves all write rows to Pi, including denied calls and custom providers, and keeps no baseline cache.
-
-## Development
+From npm:
 
 ```sh
-npm ci --ignore-scripts
-npm run lint
-npm test
-npm run smoke       # macOS/Linux, Python 3; uses a temporary HOME/XDG and an offline model
-npm pack --dry-run --ignore-scripts
+pi install npm:pi-classic-diff
 ```
 
-## Releases (owner only)
+Or straight from Git, without waiting for an npm release:
 
-CI is read-only. Run **Publish to npm** manually from `main` to rerun CI and check the tarball without publishing or granting OIDC access. A real release requires a stable `vX.Y.Z` tag pushed by `roman-kozin`, matching `package.json` and pointing to a commit on `origin/main`. The workflow runs fresh CI on that commit, verifies the tarball, and publishes those exact bytes with npm provenance. Pull requests cannot trigger publishing.
+```sh
+pi install git:github.com/roman-kozin/pi-classic-diff
+```
 
-If the npm name has not been registered, the owner must bootstrap it with a separately approved, interactive first publish using their npm account and 2FA; npm requires an existing package to configure a trusted publisher. Do not tag an npm version that has already been published. In npm package settings, add the [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) for user `roman-kozin`, repository `pi-classic-diff`, workflow `publish.yml`, and environment `npm`. Allow `npm publish`. Once trusted publishing works, require 2FA and disallow tokens in npm package settings. Do not add a publish token to GitHub.
+Update installed packages with `pi update --extensions`, or only this one with `pi update npm:pi-classic-diff`. Remove it with `pi remove npm:pi-classic-diff`. To try it for one run without saving anything:
+
+```sh
+pi -e npm:pi-classic-diff
+```
+
+Installs write the package declaration to Pi's settings; see [Pi packages](https://docs.pi.dev/latest/packages) for scopes and source formats.
+
+## What it does
+
+- Draws each successful `edit` as the unified patch Pi itself produced, including multi-edits, with workspace-relative `--- a/` and `+++ b/` headers. The path stays above the frame: `edit src/patch.ts`.
+- Leaves every other row to Pi. `write`, other tools, errors, and output from other extensions are drawn exactly as Pi draws them.
+- Replaces the renderer only. Tool execution, permissions, the model-facing result, and Pi's own settings are untouched.
+- Only a successful edit of a regular file inside the workspace is drawn. Errors, symlinked paths, and paths outside the workspace keep Pi's own row.
+- Shows a display preview, not a byte-exact patch for `git apply`: tabs become spaces and control characters are escaped or removed.
+
+## Usage
+
+After an edit succeeds, its row expands into a diff frame. Only the changed lines are colored: additions green, removals red. The frame, file headers and hunk metadata are dim, and unchanged lines use the normal text color.
+
+- `Ctrl+O` expands the row from at most 200 patch lines to 1,000 (Pi's `app.tools.expand` keybinding, remappable in `keybindings.json`).
+- Long lines hard-wrap inside the frame without splitting graphemes. Below 10 columns the frame is replaced by a reminder to widen the terminal.
+- Patches over 256 KiB are omitted, and the preview stops at 32 Ki characters.
+- There is no Copy button and the extension never touches the clipboard. Select the text in the terminal to copy it.
+
+## Configuration
+
+Nothing to configure, and the extension writes no settings.
+
+- Colors come from Pi's active theme: additions use its `toolDiffAdded` green, removals its `toolDiffRemoved` red, frame and file/hunk headers its `muted` color, context lines its `text` color. Change the theme with `/settings` → **Theme**, `--use-theme dark`, or the `theme` setting in Pi's user settings file, `<agent-dir>/settings.json` (default `~/.pi/agent/settings.json`). See [themes](https://docs.pi.dev/latest/themes).
+- With `NO_COLOR` set, or when output is not a TTY, this extension adds no styling at all; the frame is printed in plain text.
 
 [MIT](LICENSE) © roman-kozin

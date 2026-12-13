@@ -21,10 +21,16 @@ export default function (pi: ExtensionAPI) {
   let redacted = 0;
   let verifiedWrittenBytes = false;
   let denied = false;
+  // Optional probes for the pty interop capture; the default smoke run sets neither.
+  const longLine = process.env.SMOKE_LONG_LINE === "1";
+  const startCollapsed = process.env.SMOKE_START_COLLAPSED === "1";
   faux.setResponses([
     fauxAssistantMessage([
       fauxToolCall("edit", { path: "notes.txt", edits: [
-        { oldText: "Build a rocket\nCheck the weather", newText: "Build a kite\nCheck the weather" },
+        {
+          oldText: "Build a rocket\nCheck the weather",
+          newText: longLine ? `Build a kite\nCheck the weather ${"x".repeat(300)}` : "Build a kite\nCheck the weather",
+        },
         { oldText: "Schedule: Monday", newText: "Schedule: Friday" },
       ] }),
       edit("blocked-edit.txt", "BLOCKED_EDIT_CONTENT", "not authorized"),
@@ -57,7 +63,7 @@ export default function (pi: ExtensionAPI) {
     models: faux.models,
     streamSimple: faux.provider.streamSimple,
   });
-  pi.on("session_start", (_event, ctx) => ctx.ui.setToolsExpanded(true));
+  pi.on("session_start", (_event, ctx) => { if (!startCollapsed) ctx.ui.setToolsExpanded(true); });
   pi.on("tool_call", (event) => {
     if (event.input.path === "blocked-edit.txt" || event.input.path === "blocked-write.txt") {
       return { block: true, reason: `${event.toolName} denied by smoke gate` };

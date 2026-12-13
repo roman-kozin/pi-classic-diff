@@ -55,7 +55,7 @@ def assert_frame(output, width, colored):
         assert not any(re.search(rb"(^|;)48;", style) for style in re.findall(sgr, row))
 
 
-def run(pi, raw_output, alternate, width=100, no_color=False):
+def run(pi, raw_output, alternate, width=100, no_color=False, rows=45, extra=(), theme=None):
     with tempfile.TemporaryDirectory(prefix="pi-classic-diff-") as temp:
         base = Path(temp).resolve()
         cwd = base / "workspace"
@@ -81,11 +81,13 @@ def run(pi, raw_output, alternate, width=100, no_color=False):
             env["SMOKE_ALTERNATE_WRITE"] = "1"
         if no_color:
             env["NO_COLOR"] = "1"
+        if theme:
+            (base / "pi_coding_agent_dir" / "settings.json").write_text(f'{{"theme": "{theme}"}}')
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 45, width, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, width, 0, 0))
         command = [pi, "--offline", "--no-session", "--no-approve", "--tui-mode", "regular",
                    "--provider", "diff-smoke", "--model", "local", "--tools", "edit,write,read",
-                   "-e", str(ROOT), "-e", str(ROOT / "scripts/smoke-fixture.ts"), "Update the sample files."]
+                   "-e", str(ROOT), "-e", str(ROOT / "scripts/smoke-fixture.ts"), *extra, "Update the sample files."]
         proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave)
         os.close(slave)
         output = bytearray()
@@ -143,6 +145,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pi", default=ROOT / "node_modules/.bin/pi", type=Path)
     parser.add_argument("--raw-output", type=Path)
+    parser.add_argument("--rows", type=int, default=45)
+    parser.add_argument("--theme", help="write this theme into the isolated profile's settings.json")
+    parser.add_argument("--extra", action="append", default=[], metavar="PATH",
+                        help="load another extension/package with -e (repeatable)")
     args = parser.parse_args()
-    run(args.pi.resolve(), args.raw_output, False)
-    run(args.pi.resolve(), None, True, width=54, no_color=True)
+    extra = tuple(part for item in args.extra for part in ("-e", item))
+    run(args.pi.resolve(), args.raw_output, False, rows=args.rows, extra=extra, theme=args.theme)
+    run(args.pi.resolve(), None, True, width=54, no_color=True, rows=args.rows, extra=extra, theme=args.theme)
